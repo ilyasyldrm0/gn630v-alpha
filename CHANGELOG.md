@@ -20,6 +20,11 @@ How this file is kept:
 - **A firmware file that is cut short, damaged or made for the GN630E is refused.** 0.7.0 would have installed it.
 - **A power cut during an upgrade no longer leaves a box that starts over and over.** The box boots its other firmware (stock) instead, and never the new one without your settings. Checked with a simulated flash so far, not yet by cutting the power on a real box. An upgrade is also refused up front when the flash has a bad block where it would write the kernel.
 - A single bad spot at the start of the settings storage no longer wipes all settings at a restart.
+- **Phone: "Not registered" on a line that was registered** ([#7](https://github.com/idiazraz/gn630v-alphawrt/issues/7)).
+- **Phone: every incoming call was answered twice** inside the box, which left the line without a dial tone for two minutes or put the busy tone over a running call. With two callers at once, one hanging up no longer disturbs the other.
+- Phone: changed settings now work without a reboot, a password with a space or semicolon is no longer cut short, and incoming calls work without a voice VLAN. A call no longer fills the system log.
+- Phone: the phone service no longer crashes when a call ends right after a key press.
+- Phone: a stuck phone service no longer freezes the web interface.
 - System page: the list of access points whose firmware update failed shows as a proper bulleted list.
 
 ## 0.7.0 (2026-12-20)
