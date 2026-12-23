@@ -50,6 +50,7 @@ How this file is kept:
 - Home: CPU use is right after 124 days without a restart.
 - The address in the SSH greeting opens.
 - Pi-hole: a block list picked while the lists were still loading is kept, the page updates by itself after a save, and Advanced > Pi-hole saves without a new password.
+- Fibre provisioning map: a few values at the end of an entry showed the wrong number.
 - System page: the list of access points whose firmware update failed shows as a proper bulleted list.
 
 ## 0.7.0 (2026-12-20)
