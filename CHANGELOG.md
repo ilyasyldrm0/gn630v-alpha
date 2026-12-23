@@ -11,10 +11,16 @@ How this file is kept:
 
 ## Unreleased
 
+### Added
+- When your login runs out, the page asks for the password on the spot and keeps what you typed on it. Before, Save did nothing or said "Access denied".
+- When the browser can't reach the box, the page says so and carries on by itself once the box is back. Before, it blamed the fibre.
+
 ### Changed
 - Upgrading with your settings kept no longer changes your DNS servers, or turns flow offloading and packet steering back on. Before, every upgrade went back to Google's DNS. Only a box where Quick Setup was never finished gets these defaults once more.
 - **Flow offloading: None** (Advanced > Network > Firewall) now also turns the hardware offload off, so SQM shapes everything.
 - Installing from a RAM boot now writes the bank that already has AlphaWRT, or an empty one, instead of always bank A, which could hold the only stock firmware.
+- You stay logged in to the Basic pages for an hour without activity instead of 5 minutes.
+- Quick Setup no longer offers "Router only" on a box with one port and no Wi-Fi: it would have left no way in.
 
 ### Fixed
 - **A firmware file that is cut short, damaged or made for the GN630E is refused.** 0.7.0 would have installed it.
@@ -25,6 +31,16 @@ How this file is kept:
 - Phone: changed settings now work without a reboot, a password with a space or semicolon is no longer cut short, and incoming calls work without a voice VLAN. A call no longer fills the system log.
 - Phone: the phone service no longer crashes when a call ends right after a key press.
 - Phone: a stuck phone service no longer freezes the web interface.
+- **Quick Setup no longer changes settings you didn't touch**: Wi-Fi security, a band you switched off, IPv6 off, the LAN ports, and which VLANs go to your router stay as they are.
+- Bridge mode: saving Quick Setup again now applies the "only tagged VLANs" filter to a box that was already in bridge mode, and clearing your router's address removes it.
+- Mesh page: an open "Wi-Fi devices" list stays open.
+- On a mesh access point, the pages no longer offer what only the main box can do: blocking a device's internet, giving it a fixed address, moving the network's address, and the Wi-Fi name and password.
+- When the box undoes a change because it lost touch with your browser, every page now says so.
+- Network page: impossible DNS servers such as 8.8.8.300 and an address on the guest network are refused, and local names follow when the home network moves.
+- Mobile internet on "Always": nothing leaves by the main connection any more. IPv6, which the phone doesn't give, is off meanwhile and comes back when you switch to another setting.
+- VPN page: "Copy public key" works, and the page warns when your line can't be reached from outside.
+- Devices page: renaming a device keeps its other addresses in a fixed-address entry.
+- A new guest network's name has no "2.4G" in it, also when it's made with Quick Setup.
 - System page: the list of access points whose firmware update failed shows as a proper bulleted list.
 
 ## 0.7.0 (2026-12-20)
