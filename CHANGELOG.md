@@ -21,6 +21,8 @@ How this file is kept:
 - Installing from a RAM boot now writes the bank that already has AlphaWRT, or an empty one, instead of always bank A, which could hold the only stock firmware.
 - You stay logged in to the Basic pages for an hour without activity instead of 5 minutes.
 - Quick Setup no longer offers "Router only" on a box with one port and no Wi-Fi: it would have left no way in.
+- When your home network moves off your internet router's addresses, it no longer lands on the guest network's. The guest network moves too when the internet side uses its addresses, and a new one picks free ones.
+- 2.4 GHz Wi-Fi on Auto picks channel 1, 6 or 11 on new installs too, and on boxes that came from 0.4.3 or later.
 
 ### Fixed
 - **A firmware file that is cut short, damaged or made for the GN630E is refused.** 0.7.0 would have installed it.
@@ -41,6 +43,12 @@ How this file is kept:
 - VPN page: "Copy public key" works, and the page warns when your line can't be reached from outside.
 - Devices page: renaming a device keeps its other addresses in a fixed-address entry.
 - A new guest network's name has no "2.4G" in it, also when it's made with Quick Setup.
+- **Half-bridge: the box stays reachable while the internet is down**, and leaving half-bridge brings the internet back without a reboot. The USB phone backup works for the box's own network and Wi-Fi there; your router has no internet until the main connection is back.
+- **The box now restarts the fibre link by itself when the internet doesn't come up after a reboot.** It sometimes missed that the fibre had registered.
+- Hotspot sharing block: turning it on also stops connections that are already open, it covers a guest network made later, and "Clear list" works on a mesh access point.
+- Fibre pages: two kinds of events and, in Advanced, the equalisation delay (EqD) show again, saved events survive a firmware update, and Advanced no longer blames your fibre for checksum errors it didn't cause.
+- Home: CPU use is right after 124 days without a restart.
+- The address in the SSH greeting opens.
 - System page: the list of access points whose firmware update failed shows as a proper bulleted list.
 
 ## 0.7.0 (2026-12-20)
