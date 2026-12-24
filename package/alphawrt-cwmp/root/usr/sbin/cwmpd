@@ -624,12 +624,12 @@ while (true) {
 	// down, a fibre drop empties the OMCI entries.
 	let was_up = iface_up(cfg.iface);
 	if (was_up) {
-		let ip = cfg.acs_ip, url = cfg.url, vid = cfg.mgmt?.vid;
+		let was = cfg;
 		load_cfg();
-		if (!cfg.ok) not_ready(cfg.error);
-		if (!cfg.url) not_ready('no ACS URL any more');
-		if (cfg.mgmt?.vid != vid && !once && !dry) exit(0);   // procd starts us again, and cwmp-net moves the VLAN
-		if (cfg.url == url) cfg.acs_ip = ip;
+		// gone isn't changed: a DHCP server can leave option 43 out of a renewal
+		if (!cfg.ok || !cfg.url) cfg = was;
+		if (cfg.mgmt?.vid != was.mgmt?.vid && !once && !dry) exit(0);   // procd starts us again, and cwmp-net moves the VLAN
+		if (cfg.url == was.url) cfg.acs_ip = was.acs_ip;
 	}
 	let ev = [];
 	if (boot) push(ev, '1 BOOT');
