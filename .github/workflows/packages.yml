@@ -27,6 +27,7 @@ on:
       - 'tools/test-linemon.py'
       - 'tools/test-updates.sh'
       - 'patches/0024-*.patch'
+      - 'patches/0025-*.patch'
       - '.github/workflows/packages.yml'
   pull_request:
     paths:
@@ -47,6 +48,7 @@ on:
       - 'tools/test-linemon.py'
       - 'tools/test-updates.sh'
       - 'patches/0024-*.patch'
+      - 'patches/0025-*.patch'
       - '.github/workflows/packages.yml'
   workflow_dispatch:
 
