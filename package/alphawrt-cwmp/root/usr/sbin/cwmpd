@@ -84,6 +84,12 @@ function load_cfg() {
 	if (getenv('CWMP_URL')) { cfg.url = getenv('CWMP_URL'); cfg.enabled = true; cfg.mock = true; }
 }
 
+// *** for the text of the elements that match name: what comes before the next
+// tag, and CDATA sections (the last one may be cut off)
+function redact(body, name) {
+	return replace(body, regexp('(<([A-Za-z0-9_-]+:)?' + name + '([[:space:]][^>]*)?>)([^<]|<!\\[CDATA\\[([^]]|][^]]|]]+[^]>])*(]]+>|]*$))*', 'gi'), '$1***');
+}
+
 function log_rpc(dir, body) {
 	let st = fs.stat(LOG);
 	if (st && st.size > LOG_MAX)
@@ -91,10 +97,11 @@ function log_rpc(dir, body) {
 	body = substr(body ?? '', 0, BODY_MAX);
 	// redact the value that follows any password/key-like parameter name
 	body = replace(body, /(<Name>[^<]*(Password|Passwd|Key|Secret|PSK|Passphrase)[^<]*<\/Name>[[:space:]]*<Value[^>]*>)[^<]*/gi, '$1***');
-	// a Download's file server login, and every value the ACS tries to set
-	body = replace(body, /(<([A-Za-z0-9_-]+:)?(Username|Password)>)[^<]*/gi, '$1***');
+	// a Download's file server login, also one in its address, and every value the ACS tries to set
+	body = redact(body, '(Username|Password)');
+	body = replace(body, /:\/\/[^\/<[:space:]]*@/g, '://***@');
 	if (substr(dir, 0, 3) == 'ACS' && match(body, /SetParameterValues/))
-		body = replace(body, /(<([A-Za-z0-9_-]+:)?Value[^>]*>)[^<]*/gi, '$1***');
+		body = redact(body, 'Value');
 	let f = fs.open(LOG, 'a');
 	f.write(sprintf('--- %s %s\n%s\n', time_iso(), dir, body));
 	f.close();

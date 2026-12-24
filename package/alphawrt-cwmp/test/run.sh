@@ -47,8 +47,8 @@ want 'refusals logged: SPV names'  'PeriodicInformInterval'
 want 'refusals logged: Reboot'     '"method": "Reboot"'
 ! grep -q hunter2 "$out" && echo "ok   refusal log has no values" || { echo "FAIL refusal log has values"; bad=1; }
 out=/tmp/cwmp/rpc.log
-want 'exchange log: has the requests' 'cwmp:Download>'
-! grep -q 'hunter2\|setssid\|fileuser\|filepass' "$out" && echo "ok   exchange log: no set values, no file server login" || { echo "FAIL secrets in the exchange log"; bad=1; }
+want 'exchange log: has the requests' '@example.invalid/fw.bin</URL>'
+! grep -q 'hunter2\|setssid\|fileuser\|filepass\|urluser\|urlpass' "$out" && echo "ok   exchange log: no set values, no file server login" || { echo "FAIL secrets in the exchange log"; bad=1; }
 
 echo "== a reply that breaks off"
 python3 -u "$T/mock_acs.py" 18089 cut > /tmp/cwmp-mock.out 2>&1 & M=$!
