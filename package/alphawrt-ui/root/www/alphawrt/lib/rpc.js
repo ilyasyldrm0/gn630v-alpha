@@ -146,6 +146,12 @@ export const sessionId = () => sid;
 /* a host hint's name without the local domain ("tv.lan" -> "tv") */
 export const hintName = x => x?.name?.replace(/\..*$/, '');
 
+/* MACs of the devices on the LAN ports (alphawrt.traffic now) the box knows an
+ * IPv4 address of. One with its own fixed address has no DHCP lease to be found
+ * by; what has no IPv4 address, such as a switch itself, isn't a device to list. */
+export const cabled = (traffic, hints) => (traffic.ports || []).flatMap(p => p.macs.map(m => m.toUpperCase()))
+	.filter(m => hints[m]?.ipaddrs?.length);
+
 /* upload a file to the box through cgi-io (the same way LuCI's ui.uploadFile does) */
 export async function upload(path, file) {
 	const body = new FormData();
@@ -154,7 +160,7 @@ export async function upload(path, file) {
 	body.append('filemode', '0600');
 	body.append('filedata', file);
 	const r = await fetch('/cgi-bin/cgi-upload', { method: 'POST', body });
-	if (r.status == 403) throw new AuthError('upload: access denied');
+	if (r.status == 403) throw new AuthError();
 	if (!r.ok) throw new Error(`Upload failed (${r.status})`);
 	return r.json();
 }

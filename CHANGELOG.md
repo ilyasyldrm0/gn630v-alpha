@@ -42,6 +42,7 @@ How this file is kept:
 - Mobile internet on "Always": nothing leaves by the main connection any more. IPv6, which the phone doesn't give, is off meanwhile and comes back when you switch to another setting.
 - VPN page: "Copy public key" works, and the page warns when your line can't be reached from outside.
 - Devices page: renaming a device keeps its other addresses in a fixed-address entry.
+- Devices page and Home: a device with a fixed address of its own is listed and counted, on a cable or on the Wi-Fi. Before, the Devices page missed those on a cable and Home missed both. An access point linked to the main box over Wi-Fi no longer shows a second time on the Devices page, as an unnamed device.
 - A new guest network's name has no "2.4G" in it, also when it's made with Quick Setup.
 - **Half-bridge: your router now gets an IPv6 prefix for its own network** (a /60 on a /56 line, a /62 on a /60 line). Before, only the router itself had an IPv6 address. On a line with a single /64 the router gets that one, and the box's own network has no IPv6. Boxes already in half-bridge mode change with the upgrade.
 - **Half-bridge: your router notices when the internet is down** and can switch to its own backup line. Before, it kept the public address for up to 10 minutes. A login that is back within 10 seconds doesn't disturb it.
