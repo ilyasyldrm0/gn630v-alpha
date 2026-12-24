@@ -119,8 +119,8 @@ export default {
 				if (val.vlan_prio > 0) vd.egress_qos_mapping = [ `0:${val.vlan_prio}` ];
 				if (dev) ops.push([ 'remove', 'network', 'voice_vlan' ]);
 				ops.push([ 'add', 'network', 'device', vd, 'voice_vlan' ]);
-				/* the provider's own voice network: let its calls in, nothing out to the LAN */
-				if (!zone) ops.push([ 'add', 'firewall', 'zone', { name: 'voice', network: [ 'voice' ], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' } ]);
+				/* closed: the phone service opens the ports calls come in on (init.d/alphawrt-voice) */
+				if (!zone) ops.push([ 'add', 'firewall', 'zone', { name: 'voice', network: [ 'voice' ], input: 'DROP', output: 'ACCEPT', forward: 'REJECT' } ]);
 			} else {
 				if (iface) ops.push([ 'remove', 'network', 'voice' ]);
 				if (dev) ops.push([ 'remove', 'network', 'voice_vlan' ]);

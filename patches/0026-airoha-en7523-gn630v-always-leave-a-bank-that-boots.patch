@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: AlphaWRT <build@alphawrt.invalid>
-Date: Tue, 22 Dec 2026 18:00:00 +0000
+Date: Wed, 23 Dec 2026 12:00:00 +0000
 Subject: [PATCH] airoha: en7523: gn630v: always leave a bank that boots
 
 The upgrade wrote the kernel partition first. U-Boot takes the other bank
@@ -17,8 +17,8 @@ in bank B and A had the only copy of the stock firmware. Take the bank
 that has AlphaWRT, then one with nothing to boot, then A.
 ---
  .../en7523/base-files/lib/upgrade/alphawrt.sh | 23 +++++++
- .../en7523/base-files/lib/upgrade/platform.sh | 66 ++++++++++++++-----
- 2 files changed, 74 insertions(+), 15 deletions(-)
+ .../en7523/base-files/lib/upgrade/platform.sh | 60 ++++++++++++++-----
+ 2 files changed, 69 insertions(+), 14 deletions(-)
 
 diff --git a/target/linux/airoha/en7523/base-files/lib/upgrade/alphawrt.sh b/target/linux/airoha/en7523/base-files/lib/upgrade/alphawrt.sh
 index fcfa7e9..a089664 100644
@@ -55,28 +55,13 @@ index fcfa7e9..a089664 100644
  # ASCII byte ('0' = A, '1' = B) alone in its 128 KiB block.
  alphawrt_set_bootflag() {
 diff --git a/target/linux/airoha/en7523/base-files/lib/upgrade/platform.sh b/target/linux/airoha/en7523/base-files/lib/upgrade/platform.sh
-index 9ece301..0c039a2 100644
+index a668ee3..bcfb233 100644
 --- a/target/linux/airoha/en7523/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/airoha/en7523/base-files/lib/upgrade/platform.sh
-@@ -77,7 +77,7 @@ gn630v_u32() {
+@@ -79,29 +79,61 @@ gn630v_check_image() {
+ 		echo "HDR2 model is not EN7523,GN630"; return 1; }
  }
  
- gn630v_check_image() {
--	local total crc
-+	local total crc bank
- 
- 	[ "$(dd if="$1" bs=4 count=1 2>/dev/null)" = "HDR2" ] || {
- 		echo "Not an HDR2 (tclinux) image"; return 1; }
-@@ -95,31 +95,67 @@ gn630v_check_image() {
- 		hexdump -v -n 4 -e '1/4 "%u"')
- 	[ $((crc ^ 0xffffffff)) = "$(gn630v_u32 "$1" 3)" ] || {
- 		echo "The image is damaged (wrong checksum)"; return 74; }
-+
-+	bank=$(alphawrt_bank) || bank=$(alphawrt_install_bank)
-+	gn630v_bad_blocks $bank && return 74
-+	return 0
-+}
-+
 +# the image fills the kernel partition, so there is no room to step over a
 +# bad block: say so before anything is erased
 +gn630v_bad_blocks() {
@@ -100,8 +85,8 @@ index 9ece301..0c039a2 100644
 +	busybox cp "$UPGRADE_BACKUP" "/tmp/new_root/$BACKUP_FILE" || rc=1
 +	umount /tmp/new_root || rc=1
 +	return $rc
- }
- 
++}
++
  gn630v_do_upgrade() {
 -	local bank
 +	local bank kernel rc=0
@@ -150,5 +135,5 @@ index 9ece301..0c039a2 100644
  
  platform_do_upgrade() {
 -- 
-2.49.0.windows.1
+2.54.0 (Apple Git-157)
 

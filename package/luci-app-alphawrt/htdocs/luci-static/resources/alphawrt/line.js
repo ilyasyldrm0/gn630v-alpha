@@ -62,9 +62,11 @@ return baseclass.extend({
 		    mode = uci.get('alphawrt', 'setup', 'mode');
 
 		if (!mode)
-			mode = br ? 'bridge' : lan(wan) ? 'router' : 'combo';
+			mode = br ? 'bridge' : lan(wan) || wan == 'wan' ? 'router' : 'combo';
 
-		return [ mode, br ? L.toArray(br.ports).filter(lan)[0] : lan(wan) ? wan : null ];
+		if (mode == 'halfbridge')
+			return [ mode, uci.get('network', 'halfbridge', 'device') || null ];
+		return [ mode, br ? L.toArray(br.ports).filter(lan)[0] : lan(wan) || wan == 'wan' ? wan : null ];
 	},
 
 	portName: function(p) {
@@ -271,6 +273,10 @@ return baseclass.extend({
 		if (mode != 'bridge' && !wanUp && said)
 			return { level: 'warn', title: _('Fibre OK, the ISP refused the login'),
 				text: _('The fibre is healthy, but the ISP\'s server turned the Internet login down at %s, saying: "%s". "Already logged in" clears by itself within a few minutes (the ISP still holds an older session) and the box keeps retrying; anything else usually means a wrong PPPoE username or password, or an account problem to raise with the ISP.').format(said[0], said[1]) };
+
+		if (mode != 'bridge' && !wanUp && uci.get('network', 'wan', 'proto') != 'pppoe')
+			return { level: 'warn', title: _('Fibre OK, no Internet address yet'),
+				text: _('The fibre is healthy, but the ISP has not given this box an address. This connection has no login, so check the Internet VLAN in Quick Setup. If it is right, the ISP may still have your old box on record: restart this box, or ask them to release it.') };
 
 		if (mode != 'bridge' && !wanUp)
 			return { level: 'warn', title: _('Fibre OK, Internet login failed'),

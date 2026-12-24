@@ -7,7 +7,7 @@
  * that runs every 5 s while the page is open and the tab is visible.
  */
 import { h, icon, logo, alert, toast, MODES } from './lib/ui.js';
-import { call, login, logout, forget, loggedIn, uci, AuthError, OfflineError, SESSION_LOST } from './lib/rpc.js';
+import { call, login, logout, loggedIn, onLogout, uci, AuthError, NetError } from './lib/rpc.js';
 
 const LUCI = '/cgi-bin/luci/';
 /* [ id, label, icon, group ]: the menu is grouped so the everyday pages come first */
@@ -35,7 +35,7 @@ const DOCK = [ 'home', 'wifi', 'devices', 'more' ];
 const PAGES = [ 'home', 'fibre', 'wifi', 'devices', 'mesh', 'network', 'system', 'homelab', 'vpn', 'phone', 'tether', 'pihole', 'speedtest', 'setup' ];
 
 const app = document.getElementById('app');
-let timer = null;
+let shown = 0;
 
 /* the Phone page only on boards with a TEL port (alphawrt-voice sets alphawrt.board.voice),
  * Mobile only with a USB port (92_alphawrt_tether sets alphawrt.board.usb) */
@@ -111,10 +111,10 @@ function shell(page, main) {
 		})));
 }
 
-/* the password form; onok runs once the box accepts it */
-function loginForm(title, text, onok) {
+/* the password form; done runs once the box has accepted it */
+function loginForm(title, text, done) {
 	const pw = h('input', { type: 'password', name: 'password', class: 'grow min-w-0', autocomplete: 'current-password', autofocus: true });
-	const bad = h('div'), btn = h('button', { class: 'btn btn-primary' }, 'Log in');
+	const error = h('div'), btn = h('button', { class: 'btn btn-primary' }, 'Log in');
 	const form = h('form', { class: 'card bg-base-100 border border-base-300 w-full max-w-sm' },
 		h('div', { class: 'card-body gap-4' },
 			logo('h-9 w-auto self-center mb-2'),
@@ -126,14 +126,14 @@ function loginForm(title, text, onok) {
 					h('button', { type: 'button', class: 'btn btn-ghost btn-xs btn-square -mr-2', 'aria-label': 'Show or hide password',
 						onclick: () => { pw.type = pw.type == 'password' ? 'text' : 'password'; } }, icon('eye', 'size-4'))),
 				h('p', { class: 'label text-xs whitespace-normal' }, 'The same password as Advanced settings and SSH (user “root”).')),
-			bad, btn));
+			error, btn));
 	form.addEventListener('submit', async e => {
 		e.preventDefault();
-		btn.disabled = true;
-		const error = await login(pw.value).then(ok => ok ? null : 'That password didn’t work.', e => e.message);
-		btn.disabled = false;
-		if (!error) return onok();
-		bad.replaceChildren(h('div', { role: 'alert', class: 'alert alert-error alert-soft text-sm' }, icon('bad'), error));
+		btn.classList.add('btn-disabled');
+		const ok = await login(pw.value).catch(e => e.message);
+		btn.classList.remove('btn-disabled');
+		if (ok === true) return done();
+		error.replaceChildren(h('div', { role: 'alert', class: 'alert alert-error alert-soft text-sm' }, icon('bad'), ok ? `${ok} Try again in a moment.` : 'That password didn’t work.'));
 		pw.select();
 	});
 	return form;
@@ -144,33 +144,26 @@ const loginView = () => h('main', { class: 'min-h-dvh grid place-items-center p-
 	start().catch(fail);
 }));
 
-/*
- * The session ended (an hour without a call, or the box restarted). With
- * something typed on the page, ask for the password over it, so nothing has
- * to be typed again; else the login page.
- */
-let typed = false, relogin = null, unfinished = false;
-/* on the document: dialogs (a port forward, a device's name) sit beside the page */
-document.addEventListener('input', e => { if (!relogin?.contains(e.target)) typed = true; });
-addEventListener(SESSION_LOST, () => {
-	if (relogin) return;
-	if (!typed || !document.getElementById('main')) {
-		seq++;
-		clearInterval(timer);
-		forget();
-		return app.replaceChildren(loginView());
-	}
-	relogin = h('dialog', { class: 'modal' }, h('div', { class: 'modal-box p-0 max-w-sm' },
-		loginForm('You were logged out', 'Log in, then save again. What you typed on the page is still here.', () => {
-			relogin.close();
-			if (unfinished) show();
-			else toast('ok', 'Logged in. Now save again.');
+/* what is typed on the page and not saved yet stays when the login ends: then
+ * the password is asked over it. On Quick Setup most choices are buttons, so
+ * there everything counts; its first run keeps the answers by itself. */
+let drawn = false, typed = false, asking = null;
+document.addEventListener('input', () => { typed = true; });
+const unsaved = () => drawn && (route() == 'setup' ? uci.get('alphawrt', 'setup', 'done') == '1' : typed);
+function askAgain() {
+	const at = location.hash;
+	asking = h('dialog', { class: 'modal' }, h('div', { class: 'modal-box p-0 max-w-sm' },
+		loginForm('You’ve been logged out', 'Log in, then save again: what you typed is still here.', () => {
+			asking.remove();
+			asking = null;
+			if (location.hash != at) show();
 		})));
-	relogin.addEventListener('cancel', e => e.preventDefault());
-	relogin.addEventListener('close', () => { relogin.remove(); relogin = null; });
-	document.body.append(relogin);
-	relogin.showModal();
-});
+	/* it stays until the login: a browser lets a page refuse the first Esc (or Back on a phone), not the second */
+	asking.addEventListener('cancel', e => e.preventDefault());
+	asking.addEventListener('close', e => e.target.isConnected && e.target.showModal());
+	document.body.append(asking);
+	asking.showModal();
+}
 
 /* More (phone): everything the dock has no room for */
 const more = {
@@ -196,14 +189,45 @@ const later = (title, path) => ({
 });
 const LATER = {};
 
-/* counts the pages shown: one that finishes loading after the user moved on
- * must not start its refresh, title or errors on the new page */
-let seq = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const noAnswer = () => alert('warn', 'The box isn’t answering', 'Trying again every few seconds…');
+const wentWrong = e => h('div', { role: 'alert', class: 'alert alert-error alert-soft' }, icon('bad'), `Something went wrong: ${e.message}`);
+
+/* no answer while a page was being drawn: wait for the box, then load all of it
+ * again (it may come back with other firmware) */
+async function waitForBox(main, mine) {
+	main.prepend(noAnswer());
+	while (mine == shown) {
+		await sleep(5000);
+		const up = await Promise.race([ call('system', 'board').then(() => true, e => !(e instanceof NetError)), sleep(8000) ]);
+		if (up && mine == shown) return location.reload();
+	}
+}
+
+/* run the page's refresh every 5 s, one at a time (a slow answer must not pile
+ * up) and only while the page is open. A refresh that fails is tried again. */
+async function refresh(tick, main, mine) {
+	let note = null;
+	for (;;) {
+		await sleep(5000);
+		if (mine != shown) return;
+		if (document.hidden || asking) continue;
+		try {
+			/* a request the box never answers must not end the refreshing */
+			await Promise.race([ tick(), new Promise((_, no) => setTimeout(no, 20000, new NetError('no answer in 20 s'))) ]);
+			note?.remove();
+		} catch (e) {
+			if (e instanceof AuthError) continue;   // onLogout has it: another page, or this one goes on after the login
+			console.error(e);
+			note?.remove();
+			main.prepend(note = e instanceof NetError ? noAnswer() : wentWrong(e));
+		}
+	}
+}
 
 async function show() {
-	clearInterval(timer);
-	const gen = ++seq, page = route();
-	typed = unfinished = false;
+	const mine = ++shown, page = route();
+	drawn = typed = false;
 	if (page == 'logout') {
 		await logout();
 		location.hash = '#/home';
@@ -215,71 +239,40 @@ async function show() {
 	main.append(spinner);
 	app.replaceChildren(shell(page, main));
 	try {
-		const mod = page == 'more' ? more : LATER[page] || await load(PAGES.includes(page) ? page : 'home');
-		if (gen != seq) return;
+		const mod = page == 'more' ? more : LATER[page] || (await import(`./pages/${PAGES.includes(page) ? page : 'home'}.js`)
+			.catch(async e => { await call('system', 'board'); throw e; })).default;   // not loaded: no answer, or a broken page?
+		/* another page was opened meanwhile */
+		if (mine != shown) return;
 		document.title = `${mod.title} · AlphaWRT`;
 		const tick = await mod.render(main, { uci, call });
-		if (gen != seq) return;
 		spinner.remove();
-		if (typeof tick == 'function') refresh(tick, gen, main);
+		if (mine != shown) return;
+		drawn = true;
+		if (typeof tick == 'function') await refresh(tick, main, mine);
 	}
 	catch (e) {
-		if (gen != seq) return;
-		if (e instanceof OfflineError) {
-			/* nothing to show yet: start the page over once the box answers */
-			main.replaceChildren(offline('This page opens by itself when the box answers.'));
-			const retry = () => { timer = setTimeout(async () => {
-				const up = await call('system', 'board').then(() => true, e => !(e instanceof OfflineError));
-				if (gen == seq) up ? e.reload ? location.reload() : show() : retry();
-			}, 5000); };
-			return retry();
-		}
-		unfinished = e instanceof AuthError;
 		spinner.remove();
-		fail(e);
+		if (mine == shown) e instanceof NetError ? waitForBox(main, mine) : fail(e);
 	}
 }
 
-/* a page's module. Without an answer from the box that is an OfflineError too,
- * and the browser remembers a failed import, so only a reload helps then. */
-const load = name => import(`./pages/${name}.js?v=0.3.0`).then(m => m.default, async e => {
-	await call('system', 'board').catch(x => { if (x instanceof OfflineError) throw Object.assign(x, { reload: true }); });
-	throw e;
+/* the page behind the login view stops refreshing itself */
+onLogout(async () => {
+	const keep = unsaved(), mine = keep ? shown : ++shown;
+	/* a restart ends every login. After an update this page's files are gone too: load the new ones */
+	const id = await fetch('/alphawrt/build.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '');
+	if (id && !import.meta.url.includes(`/b/${id.trim()}/`)) return location.reload();
+	if (mine != shown) return;
+	if (keep) return loggedIn() || asking || askAgain();
+	/* an open dialog would hide the login view. Not the one that waits for a restart: the page reloads itself after it */
+	for (const d of document.querySelectorAll('dialog[open]')) if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
+	loggedIn() ? show() : app.replaceChildren(loginView());
 });
 
-const offline = text => h('div', { id: 'offline' }, alert('warn', 'Can’t reach the box', `Check that this device is connected to it. ${text}`));
-
-/* tick every 5 s while the tab is visible; one at a time, so they don't pile
- * up on a slow box. Without an answer the page stays as it was, and says so. */
-function refresh(tick, gen, main) {
-	let running = false;
-	timer = setInterval(async () => {
-		if (document.hidden || running || relogin) return;
-		running = true;
-		try {
-			await tick();
-			if (gen == seq) document.getElementById('offline')?.remove();
-		}
-		catch (e) {
-			if (gen != seq) return;
-			if (!(e instanceof OfflineError)) fail(e);
-			else if (!document.getElementById('offline'))
-				main.prepend(offline('Trying again every few seconds; what you see below is from before.'));
-		}
-		finally { running = false; }
-	}, 5000);
-}
-
 function fail(e) {
-	if (e instanceof AuthError) return;   // SESSION_LOST has it
-	clearInterval(timer);
+	if (e instanceof AuthError) return;
 	console.error(e);
-	if (!document.getElementById('main'))   // before the first page: Wi-Fi off, or the box restarting
-		app.replaceChildren(h('main', { class: 'min-h-dvh grid place-items-center p-4', id: 'main' }, h('div', { class: 'space-y-3' },
-			alert('warn', e instanceof OfflineError ? 'Can’t reach the box' : 'Something went wrong', e.message),
-			h('button', { type: 'button', class: 'btn btn-primary', onclick: () => location.reload() }, 'Try again'))));
-	else
-		document.getElementById('main').append(h('div', { role: 'alert', class: 'alert alert-error alert-soft' }, icon('bad'), `Something went wrong: ${e.message}`));
+	document.getElementById('main')?.append(wentWrong(e));
 }
 
 /*
@@ -299,7 +292,13 @@ async function syncClock() {
 
 async function start() {
 	/* first run: Quick Setup, as the stock firmware does (once per tab, so Home stays reachable) */
-	await uci.load('alphawrt', 'wireless');
+	try { await uci.load('alphawrt', 'wireless'); }
+	catch (e) {
+		if (!(e instanceof NetError)) throw e;
+		const main = h('main', { class: 'mx-auto max-w-xl p-4' });
+		app.replaceChildren(main);
+		return waitForBox(main, shown);
+	}
 	syncClock();
 	/* a reload after setup's restart lands here: Quick Setup only opens from its button */
 	if (uci.get('alphawrt', 'setup', 'done') == '1' && route() == 'setup') return location.hash = '#/home';
@@ -310,14 +309,11 @@ async function start() {
 	show();
 }
 
-/* a button whose call failed and that has no message of its own */
-addEventListener('unhandledrejection', ev => {
-	if (ev.reason instanceof AuthError) return ev.preventDefault();
-	console.error(ev.reason);
-	toast('bad', ev.reason instanceof OfflineError ? ev.reason.message : `Something went wrong: ${ev.reason?.message || ev.reason}`);
-	ev.preventDefault();
-});
 addEventListener('hashchange', () => loggedIn() && show());
+/* a button whose request failed, and that says nothing about it itself */
+addEventListener('unhandledrejection', ({ reason: e }) => {
+	if (!(e instanceof AuthError)) toast('bad', e instanceof NetError ? e.message : `Something went wrong: ${e?.message || e}`);
+});
 if (loggedIn())
 	start().catch(fail);
 else

@@ -8,18 +8,21 @@
  * Home lab.
  */
 import { h, icon, card, badge, field, choice, toggle, modal, busy, toast, redraw, fmtTime, more } from '../lib/ui.js';
-import { uci, list, call, maybe, hintName } from '../lib/rpc.js';
+import { uci, list, call, maybe, hintName, natted, routerInFront, ip4Ok, ipOk, keptFor } from '../lib/rpc.js';
 import { save } from '../lib/apply.js';
 
-const IP4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const net3 = ip => ip.split('.').slice(0, 3).join('.');
-const ip6 = a => { try { return !!new URL(`http://[${a}]/`); } catch (e) { return false; } };
-const isIp = a => IP4.test(a) || /^[0-9a-f:.]*:[0-9a-f:.]*$/i.test(a) && ip6(a);
 const DNS = [ [ 'encrypted', 'Encrypted (recommended)' ], [ 'isp', 'Internet provider’s (e.g. TM Unifi)' ], [ 'custom', 'Other servers' ] ];
 const ROUTER_ONLY = () => h('p', { class: 'text-sm opacity-70' }, 'Only in router mode. In bridge mode your own router does this.');
 const PROTO = [ [ 'tcp', 'TCP' ], [ 'udp', 'UDP' ], [ 'tcp udp', 'TCP and UDP' ] ];
-const ipOk = ip => /^(\d{1,3}\.){3}\d{1,3}$/.test(ip) && ip.split('.').every(n => +n < 256);
-const portOk = p => /^\d{1,5}(-\d{1,5})?$/.test(p) && p.split('-').every(n => +n > 0 && +n < 65536);
+/* an address field that offers the devices the box has seen on its LAN */
+const deviceField = (label, devs, o) => {
+	const f = field(label, o);
+	f.input.setAttribute('list', 'lan-devices');
+	f.append(h('datalist', { id: 'lan-devices' }, devs.map(d => h('option', { value: d.ip }, d.name || d.mac))));
+	return f;
+};
+const portOk = p => /^\d{1,5}(-\d{1,5})?$/.test(p) && (([ a, b = a ]) => a > 0 && a <= b && b < 65536)(p.split('-').map(Number));
 
 export default {
 	title: 'Network',
@@ -38,7 +41,7 @@ export default {
 				this.lan(),
 				this.login(bridge),
 				this.dns(),
-				this.forwards(bridge, flood)),
+				this.forwards(bridge, flood, ifaces.find(i => i.interface == 'wan')?.['ipv4-address']?.[0]?.address)),
 			fold.body.children.length ? fold : '');
 	},
 
@@ -92,20 +95,20 @@ export default {
 			hint: 'Your devices reach the box and the internet through this address.' });
 		const first = field('First address', { type: 'number', value: start }), last = field('Last address', { type: 'number', value: start + limit - 1 });
 		const pre = h('span', { class: 'text-sm opacity-70 pb-3' });
-		const showPre = () => { pre.textContent = IP4.test(ip.input.value.trim()) ? `${net3(ip.input.value.trim())}.` : ''; };
+		const showPre = () => { pre.textContent = ip4Ok(ip.input.value.trim()) ? `${net3(ip.input.value.trim())}.` : ''; };
 		ip.input.addEventListener('input', showPre);
 		showPre();
 
 		const go = async () => {
 			const addr = ip.input.value.trim(), a = +first.input.value, b = +last.input.value, last8 = +addr.split('.')[3];
-			if (!IP4.test(addr) || last8 < 1 || last8 > 254) return toast('warn', 'Enter an address like 192.168.1.1.');
+			if (!ip4Ok(addr) || last8 < 1 || last8 > 254) return toast('warn', 'Enter an address like 192.168.1.1.');
 			if (!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(addr)) return toast('warn', 'Use a private address: 192.168.x.x, 10.x.x.x or 172.16–31.x.x.');
 			const mgmt = uci.get('network', 'gnmgmt', 'ipaddr');
 			if (mgmt && net3(mgmt) == net3(addr) || uci.get('alphawrt', 'setup', 'mode') == 'halfbridge' && net3(addr) == '192.168.100')
 				return toast('warn', '192.168.100.x is the fibre management network. Pick another.');
 			/* guest Wi-Fi, the VPN: two networks with the same addresses cut both off, and this save has no safety net */
 			const taken = uci.sections('network', 'interface').find(i => ![ 'lan', 'loopback' ].includes(i['.name'])
-				&& [ ...list(i.ipaddr), ...list(i.addresses) ].some(a => IP4.test(a.split('/')[0]) && net3(a) == net3(addr)));
+				&& [ ...list(i.ipaddr), ...list(i.addresses) ].some(a => ip4Ok(a.split('/')[0]) && net3(a) == net3(addr)));
 			if (taken) return toast('warn', `${net3(addr)}.x is used by ${{ guest: 'the guest Wi-Fi', wg0: 'the VPN' }[taken['.name']] || `the network “${taken['.name']}”`}. Pick another.`);
 			if (!(a >= 2 && b <= 254 && a <= b)) return toast('warn', 'The range must be from 2 to 254, first before last.');
 			if (last8 >= a && last8 <= b) return toast('warn', `The box’s own address (.${last8}) is inside the range. Move one of them.`);
@@ -177,12 +180,16 @@ export default {
 		show();
 		const go = async () => {
 			const m = sel.input.value, ips = own.input.value.trim().split(/[\s,]+/).filter(Boolean);
-			if (m == 'custom' && (!ips.length || !ips.every(isIp))) return toast('warn', 'Type one or more IP addresses, such as 8.8.8.8.');
+			if (m == 'custom' && (!ips.length || !ips.every(ipOk))) return toast('warn', 'Type one or more IP addresses, such as 8.8.8.8.');
 			const ops = m == 'isp'
 				? [ [ 'unset', 'dhcp', dm['.name'], 'server' ], [ 'unset', 'dhcp', dm['.name'], 'noresolv' ] ]
 				: [ [ 'set', 'dhcp', dm['.name'], { server: m == 'encrypted' ? [ proxy ] : ips, noresolv: '1' } ] ];
 			if (m == 'encrypted') ops.push([ 'set', 'dnsproxy', 'global', { enabled: '1' } ]);
-			await this.apply(ops, 'DNS saved.');
+			const ok = await save(ops, { what: 'Saving DNS' }).catch(e => { toast('bad', e.message); return null; });
+			/* somebody switched its service off in Advanced settings? Then nobody would answer */
+			if (ok && m == 'encrypted') for (const action of [ 'enable', 'start' ]) await maybe('rc', 'init', { name: 'dnsproxy', action });
+			if (ok != null) toast(ok ? 'ok' : 'warn', ok ? 'DNS saved.' : 'The box didn’t confirm the change, so it was undone.');
+			if (ok) redraw();
 		};
 		return card('globe', 'DNS', null, h('div', {},
 			h('p', { class: 'text-sm opacity-80' }, 'Encrypted uses Google, with Cloudflare as backup. Ad blocking is on the Pi-hole page.'),
@@ -233,23 +240,39 @@ export default {
 			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
 	},
 
-	forwards(bridge, flood) {
+	forwards(bridge, flood, wanIp) {
 		if (bridge) return card('globe', 'Port forwards', null, ROUTER_ONLY());
 		const fwds = uci.sections('firewall', 'redirect').filter(r => (r.target || 'DNAT') == 'DNAT' && (r.src || 'wan') == 'wan');
 		const add = async () => {
+			const devs = await this.devices();
 			const name = field('Name', { placeholder: 'e.g. Minecraft' }), proto = choice('Protocol', PROTO, 'tcp'),
 			      ext = field('Outside port', { placeholder: '25565', hint: 'A port or a range like 6000-6010.' }),
-			      ip = field('To device address', { placeholder: '192.168.1.50' }), port = field('Device port', { placeholder: 'Same as outside' });
-			if (!await modal('Add a port forward', h('div', {}, name, proto, ext, ip, port), [ [ 'Cancel', 'btn-ghost', false ], [ 'Add', 'btn-primary', true ] ])) return;
+			      ip = deviceField('To device address', devs, { placeholder: '192.168.1.50', hint: 'Pick a device or type its address.' }),
+			      port = field('Device port', { placeholder: 'Same as outside' }),
+			      keep = toggle('Always give the device this address', true, 'Otherwise the forward stops working when the address changes.');
+			if (!await modal('Add a port forward', h('div', {}, name, proto, ext, ip, h('div', { class: 'mt-3' }, keep), port), [ [ 'Cancel', 'btn-ghost', false ], [ 'Add', 'btn-primary', true ] ])) return;
 			const v = { name: name.input.value.trim() || 'Forward', proto: proto.input.value, src: 'wan', src_dport: ext.input.value.trim(),
 				dest: 'lan', dest_ip: ip.input.value.trim(), dest_port: port.input.value.trim() || ext.input.value.trim(), target: 'DNAT' };
 			if (!portOk(v.src_dport) || !portOk(v.dest_port)) return toast('warn', 'Ports are numbers from 1 to 65535.');
-			if (!ipOk(v.dest_ip)) return toast('warn', 'Enter the device’s address, like 192.168.1.50.');
-			await this.apply([ [ 'add', 'firewall', 'redirect', v ] ], 'Port forward added.');
+			if (!ip4Ok(v.dest_ip)) return toast('warn', 'Enter the device’s address, like 192.168.1.50.');
+			const ops = [ [ 'add', 'firewall', 'redirect', v ] ];
+			let note = '';
+			if (keep.input.checked && !keptFor(v.dest_ip)) {
+				/* only when it's clear which device that is, and it has no other fixed address */
+				const at = devs.filter(d => d.ip == v.dest_ip), { mac, name } = at[0] || {};
+				const host = uci.sections('dhcp', 'host').find(s => list(s.mac).some(m => m.toUpperCase() == mac));
+				if (at.length == 1 && !host?.ip)
+					ops.push(host ? [ 'set', 'dhcp', host['.name'], { ip: v.dest_ip } ] : [ 'add', 'dhcp', 'host', { ...(name && { name }), mac, ip: v.dest_ip } ]);
+				else note = ' The device’s address can still change: set a fixed one on the Devices page.';
+			}
+			await this.apply(ops, 'Port forward added.' + note);
 		};
 		return card('globe', 'Port forwards', null, h('div', { class: 'space-y-3' },
-			h('div', { role: 'status', class: 'alert alert-soft alert-warning text-sm' }, icon('warn'),
-				'Needs a public IPv4 address. TIME home plans are behind CGNAT unless you ask TIME for a public IP; Unifi usually gives one.'),
+			!wanIp ? h('p', { class: 'text-sm opacity-70' }, 'Needs a public IPv4 address from your provider.')
+			: natted(wanIp) ? h('div', { role: 'status', class: 'alert alert-soft alert-warning text-sm' }, icon('warn'),
+				routerInFront(wanIp) ? `Another router is in front of this box and gave it ${wanIp}. Forward the same ports to ${wanIp} on that router too, or nothing gets through.`
+				: `Port forwards can’t work on this line now: your provider gave this box ${wanIp}, which can’t be reached from the internet (CGNAT). Ask your provider for a public IP address.`)
+			: h('p', { class: 'text-sm opacity-70' }, `Your public address is ${wanIp}.`),
 			this.listOf(fwds, r => `${r.name || 'Forward'}`, r => `${(list(r.proto).join('+') || 'tcp+udp').toUpperCase()} ${r.src_dport} → ${r.dest_ip}:${r.dest_port || r.src_dport}`, 'firewall', 'port forward'),
 			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-primary', onclick: add }, 'Add')),
 			this.flood(flood)));
@@ -297,16 +320,24 @@ export default {
 		if (bridge) return card('devices', 'Local names', null, ROUTER_ONLY());
 		const list = uci.sections('dhcp', 'domain');
 		const add = async () => {
-			const name = field('Name', { placeholder: 'nas', hint: 'Devices on your network can then use nas.lan.' }), ip = field('Address', { placeholder: '192.168.1.20' });
+			const name = field('Name', { placeholder: 'nas', hint: 'Devices on your network can then use nas.lan.' }), ip = deviceField('Address', await this.devices(), { placeholder: '192.168.1.20', hint: 'Pick a device or type its address.' });
 			if (!await modal('Add a local name', h('div', {}, name, ip), [ [ 'Cancel', 'btn-ghost', false ], [ 'Add', 'btn-primary', true ] ])) return;
 			const n = name.input.value.trim().toLowerCase().replace(/\.lan$/, '');
 			if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(n)) return toast('warn', 'Use letters, digits and dashes.');
-			if (!ipOk(ip.input.value.trim())) return toast('warn', 'Enter an address like 192.168.1.20.');
+			if (!ip4Ok(ip.input.value.trim())) return toast('warn', 'Enter an address like 192.168.1.20.');
 			await this.apply([ [ 'add', 'dhcp', 'domain', { name: n, ip: ip.input.value.trim() } ] ], `${n}.lan added.`);
 		};
 		return card('devices', 'Local names', null, h('div', { class: 'space-y-3' },
 			this.listOf(list, d => `${d.name}.lan`, d => d.ip, 'dhcp', 'local name'),
 			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-primary', onclick: add }, 'Add'))));
+	},
+
+	/* the devices the box has seen on its LAN: name, MAC and address */
+	async devices() {
+		const lan = (list(uci.get('network', 'lan', 'ipaddr'))[0] || '192.168.1.1').split('/')[0];
+		return Object.entries(await maybe('luci-rpc', 'getHostHints')).flatMap(([ mac, x ]) => (x.ipaddrs || [])
+			.filter(ip => net3(ip) == net3(lan) && ip != lan)
+			.map(ip => ({ mac: mac.toUpperCase(), ip, name: (hintName(x) || '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') })));
 	},
 
 	/* a list of uci sections with a Remove button each */

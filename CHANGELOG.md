@@ -11,53 +11,124 @@ How this file is kept:
 
 ## Unreleased
 
-### Added
-- When your login runs out, the page asks for the password on the spot and keeps what you typed on it. Before, Save did nothing or said "Access denied".
-- When the browser can't reach the box, the page says so and carries on by itself once the box is back. Before, it blamed the fibre.
-
 ### Changed
-- Upgrading with your settings kept no longer changes your DNS servers, or turns flow offloading and packet steering back on. Before, every upgrade went back to Google's DNS. Only a box where Quick Setup was never finished gets these defaults once more.
-- **Flow offloading: None** (Advanced > Network > Firewall) now also turns the hardware offload off, so SQM shapes everything.
-- Installing from a RAM boot now writes the bank that already has AlphaWRT, or an empty one, instead of always bank A, which could hold the only stock firmware.
-- You stay logged in to the Basic pages for an hour without activity instead of 5 minutes.
-- Quick Setup no longer offers "Router only" on a box with one port and no Wi-Fi: it would have left no way in.
-- When your home network moves off your internet router's addresses, it no longer lands on the guest network's. The guest network moves too when the internet side uses its addresses, and a new one picks free ones.
-- 2.4 GHz Wi-Fi on Auto picks channel 1, 6 or 11 on new installs too, and on boxes that came from 0.4.3 or later.
+- The TR-069 exchange log leaves out the values your provider tried to set and the login of its file server, so it is safer to share.
+- Half-bridge: the router's port restarts once when the first public address arrives after a start, or when the mode or the port was just changed, so your router asks for it right away.
+- Half-bridge: your router can get a /60 (16 networks with IPv6) when it asks for one and the line has a /56. It got four networks at most before.
+- **Half-bridge: on a line with a /60 or /62 IPv6 prefix, your router and this box's own LAN and Wi-Fi both get IPv6.** Before, only the router did. A /64 can't be shared, so it still goes to the router. In this mode the box's own LAN has a single /64, so another router on the LAN side gets no prefix of its own.
 
 ### Fixed
-- **A firmware file that is cut short, damaged or made for the GN630E is refused.** 0.7.0 would have installed it.
-- **A power cut during an upgrade no longer leaves a box that starts over and over.** The box boots its other firmware (stock) instead, and never the new one without your settings. Checked with a simulated flash so far, not yet by cutting the power on a real box. An upgrade is also refused up front when the flash has a bad block where it would write the kernel.
-- A single bad spot at the start of the settings storage no longer wipes all settings at a restart.
-- **Phone: "Not registered" on a line that was registered** ([#7](https://github.com/idiazraz/gn630v-alphawrt/issues/7)).
-- **Phone: every incoming call was answered twice** inside the box, which left the line without a dial tone for two minutes or put the busy tone over a running call. With two callers at once, one hanging up no longer disturbs the other.
-- Phone: changed settings now work without a reboot, a password with a space or semicolon is no longer cut short, and incoming calls work without a voice VLAN. A call no longer fills the system log.
-- Phone: the phone service no longer crashes when a call ends right after a key press.
-- Phone: a stuck phone service no longer freezes the web interface.
-- **Quick Setup no longer changes settings you didn't touch**: Wi-Fi security, a band you switched off, IPv6 off, the LAN ports, and which VLANs go to your router stay as they are.
-- Bridge mode: saving Quick Setup again now applies the "only tagged VLANs" filter to a box that was already in bridge mode, and clearing your router's address removes it.
-- Mesh page: an open "Wi-Fi devices" list stays open.
+- **Devices on a cable with an address of their own are listed.** A NAS, printer or computer that sets its own address was missing from the Devices page, and Home didn't count it. An access point linked over Wi-Fi no longer shows a second time as an unnamed device.
+- **What you typed stays when the login ends.** After an hour without use, or a restart of the box, the page asks for the password over what you were filling in; log in and save again. It used to start over with an empty form, also in a later run of Quick Setup.
+- The login page no longer hides behind an open window, and keeps the password you typed when the box doesn't answer.
+- A button that fails says so (creating a VPN device closed the window without a word), and a page that fails to refresh says why instead of "The box isn't answering".
+- Opening another page before the last one has loaded no longer leaves the wrong title on the browser tab.
+- A later run of Quick Setup no longer changes a Wi-Fi security type that was set in Advanced (WPA/WPA2 mixed, for an old device).
+- **ISP management (TR-069): changed settings are used at once.** A new server address, VLAN or login, or another provider in Quick Setup, only counted after a restart. So did a login the provider's side sent late. After an outage, the box now reports again as soon as that connection is back.
+- TR-069: a reply that breaks off no longer counts as a good check-in, and the pages refuse an address the box can't use.
+- **The Fibre page works after a refused internet login.** A quote or a backslash in the provider's answer (User "x" is already logged in) left the Fibre pages and Home's line check without counters, graphs and events, also after a restart.
+- **An access point that was reset joins again with the WPS button,** without pressing Forget on the main box first.
+- A box that was an access point and is a router again no longer shows a guest Wi-Fi that gives its guests no address.
+- Mesh: the 120 seconds for pairing no longer end early when the box gets the time from the internet meanwhile, two link speed tests in a row no longer fail, and a state file cut short no longer stops an access point until it restarts.
+- An update keeps two more choices made by hand: an encrypted DNS server that an older AlphaWRT used too, and flow offloading "None" when the packet steering setting was cleared.
+- Half-bridge: your router keeps IPv6 when its port restarts after an outage or a new public address. With some providers it was gone until the next renewal.
+- Half-bridge: a short reconnect no longer interrupts DNS for your home network.
+- Half-bridge: your router also notices an outage when the provider refuses the login at once.
+- **Half-bridge: turning the mode on gives your router IPv6 without a restart of the box.** A router that was already plugged in also no longer keeps its old address from the home network.
+- **Half-bridge: turning the mode off no longer blocks IPv6 for your home network** for up to two hours.
+- Half-bridge: when the box puts the old settings back while your router's port restarts, the internet works again at once.
+- Half-bridge: when you pick another port for your router, IPv6 works there too, and nothing is left behind on the old port.
+- Half-bridge: a phone on the USB port that was already plugged in when you turn the mode on works as backup at once.
+- Half-bridge: your router gets only the provider's IPv6 prefix, no longer one of the box's private ones as well, and asks for it again within minutes when a switch hides the port's restart.
+- Half-bridge: the line's packet size (MTU) reaches routers that don't ask for it, and is always right for IPv6.
+
+## 0.7.1 (2026-12-24)
+
+### Added
+- **Know when a new version is out.** Home and System show a notice with a link when a newer AlphaWRT has been released for this model. Your browser asks GitHub for it, once a day at most; the box itself doesn't.
+- **Home warns about missing passwords:** when the box has no admin password, or your Wi-Fi still uses the first one (12345678).
+- **Port forwards and VPN tell you when they can't work.** If your provider gave the box an address nobody outside can reach (CGNAT), or another router is in front of it, the Network and VPN pages say so and what to do about it.
+- **Port forwards: pick the device from a list.** The same step can keep its address fixed, so the forward doesn't stop working later. Local names offer the list too.
+
+### Changed
+- **Newest OpenWrt underneath** (22 December 2026) with Linux 6.18.68: about a thousand upstream changes since 0.7.0, with newer Wi-Fi drivers.
+- **Access points on a cable join after about half a minute,** no longer at once: the main box first makes sure they really are on a cable.
+- **A new access point needs this version too.** The main box doesn't let one with an older AlphaWRT join any more, and its Mesh page says so: update the access point first. Access points that already joined keep working.
+- The System page says which file to use for an update (`…tclinux-factory.bin`), and why a file is refused.
+- The background monitor of the fibre line needs about half the processor time it did.
+- Installing from a RAM boot writes the bank that already has AlphaWRT, or an empty one. It used to be always bank A, which could hold the only stock firmware.
+- **Flow offloading: None** (Advanced > Network > Firewall) now turns the hardware offload off for Internet traffic too, so SQM shapes everything.
+- Quick Setup no longer offers "Router only" on a box with one port and no Wi-Fi: it would have left no way in.
 - On a mesh access point, the pages no longer offer what only the main box can do: blocking a device's internet, giving it a fixed address, moving the network's address, and the Wi-Fi name and password.
-- When the box undoes a change because it lost touch with your browser, every page now says so.
-- Network page: impossible DNS servers such as 8.8.8.300 and an address on the guest network are refused, and local names follow when the home network moves.
+
+### Fixed
+- **Security, please update if you run 0.7.0:** any device on your home network could take full control of the box through the mesh function, even if you never set up a mesh. 0.5.x doesn't have this problem.
+- **Security, please update if you run 0.5.2 or older:** OpenWrt's web server had holes that gave anyone on your network full control of the box without a password. 0.7.0 already had that fix, but it has the mesh problem above.
+- **Security fixes from OpenWrt** since 0.7.0, for DNS and DHCP (dnsmasq, odhcpd), SSH (dropbear), Wi-Fi (hostapd), Wi-Fi steering in a mesh (usteer), dynamic DNS and the Linux kernel. The worst one: a forged DNS answer could run commands on a box that uses dynamic DNS.
+- **Security:** the server address or login your provider sends for ISP management (TR-069) could run commands on the box. Anything that isn't a plain web address or login is refused now, and so is a server that floods the box with requests.
+- **Security:** on lines where the phone has its own VLAN, the provider's phone network could reach the box's web page, SSH and DNS. Now only calls get through.
+- **Security:** messages from your provider are always shown as plain text in Advanced. Before, they could run as a script in the admin pages.
+- **Security:** an access point only installs firmware offered by its own main box. It gets a key for this when it joins. If it says that key is missing (main box reset, or updated long after the access point), hold the WPS button on both once.
+- **Security:** a Wi-Fi device can't pass itself off as a cabled access point and join the mesh by itself any more.
+- **A damaged or incomplete firmware file is refused** before anything is written, and so is a file made for another model. 0.7.0 would have installed both.
+- **A power cut during an update no longer leaves a box that starts over and over.** The box boots its other firmware (stock) instead, and never the new one without your settings. An update is also refused beforehand when the flash has a bad block where the kernel goes.
+- **Boxes that once ran 0.2.3 and refuse every connection** (no web page, no ping, even after Rescue): 0.7.1 removes the leftover 0.2.3 firewall file at every start. Not confirmed yet on such a box.
+- **Settings no longer wiped at every start** when the first block of the settings flash is worn or a power cut hit it. A power cut during the very first start could also leave the box unable to keep any settings.
+- **Fibre that registers but gets no answer to the internet login** is restarted by the box again. This stopped working in 0.7.0 (GitHub #8).
+- **Fibre:** when the box restarts a stuck fibre line and that fails, it keeps trying every 10 seconds. Before, the fibre could stay off until you restarted the box. A box also no longer tries the line for a moment with a made-up serial number while it loads your settings.
+- **The Fibre page's events are complete again** (registered, signal lost, what the provider's equipment said) and survive a power cut. Most were missing in 0.7.0.
+- The fibre light no longer turns red while the fibre is fine.
+- When the box loses power it tells your provider so, instead of reporting an equipment fault.
+- **Phone: "Not registered" on a line that was registered** ([#7](https://github.com/idiazraz/gn630v-alphawrt/issues/7)).
+- **Phone:** every incoming call was answered twice inside the box, which could leave the line without a dial tone for two minutes.
+- **Phone:** changed settings work without a restart, a password with a space or a semicolon works, and incoming calls work without a voice VLAN.
+- **Phone:** hanging up at the wrong moment could crash the phone service, and a second caller could put a busy tone over your call or stop the ringing. It also no longer crashes when a call ends right after a key press, and a stuck phone service no longer freezes the web page.
+- **Saved settings are no longer undone** when the box answered slowly, and the page no longer says "undone" when they were kept. If the box stops answering altogether, it says that it can't tell.
+- **A change the box has undone stays undone.** It used to come back with the next thing you saved.
+- **Two people changing settings at the same moment:** the second one's page could say "saved" when the box had skipped the change, and the first one's change lost its safety net. Now the page says the box is busy and to try again in a minute or two.
+- **Quick Setup's "Finish" works however long you take.** After 5 minutes your login had ended and the button did nothing. A login now lasts an hour, as in Advanced, and if you do have to log in again, first-time setup goes on where you were. It also tells you now when ad blocking couldn't be set up.
+- **A restart or update that doesn't start no longer looks as if it worked.** The page showed "Restarting" or "Installing the firmware", reloaded, and nothing had happened. Now it says why, or asks you to log in if your login had ended.
+- **A backup that went in only partly says so,** and asks you to restore it again before you restart the box.
+- **Pages open in two tabs:** after the box restarts and you log in again in one, the other goes on with that login. It used to throw the new login away.
+- **One mistyped address can't take the network down any more.** A wrong DNS server, a wrong fixed address, or one address kept for two devices stopped DNS and new connections for every device. The pages refuse them now.
+- **"The box isn't answering"** shows when the box restarts or you left its network. Before, pages blamed your provider or your password. They carry on by themselves when it's back.
+- **Quick Setup no longer changes settings you didn't touch:** Wi-Fi security ("WPA2 only" for an older printer, say), a band you switched off, IPv6 off, the LAN ports, and which VLANs go to your router stay as they are.
+- Bridge mode: saving Quick Setup again applies the "only tagged VLANs" filter to a box that was already in bridge mode, and clearing your router's address removes it.
+- **Half-bridge: your router gets IPv6 for its own network.** It only got an address for itself before, so devices behind it had no IPv6. On lines with a small prefix (/60 or /64) the router gets it and this box's own LAN and Wi-Fi use IPv4. A /64 can't be passed on to the network behind the router.
+- **Half-bridge: your router notices when the internet is down,** so its failover works. After 30 seconds without the internet login its port restarts once, and once more when the line is back.
+- **Half-bridge: the box stays reachable at 192.168.100.1 while the internet is down.** On a box with one LAN port, a wrong PPPoE password locked you out before.
+- **Half-bridge: the router is told the line's real packet size (MTU)** instead of always 1492.
+- **Half-bridge: Home shows whether your router has the public address.** It always showed the router as down.
+- Half-bridge: leaving the mode brings the internet back without a restart, and a phone on the USB port works as backup for the box's own network and Wi-Fi (not for your router).
+- **Your home network no longer lands on the guest network's addresses** when it moves off your internet router's. The guest network moves too when the internet side uses its addresses.
 - Mobile internet on "Always": nothing leaves by the main connection any more. IPv6, which the phone doesn't give, is off meanwhile and comes back when you switch to another setting.
-- VPN page: "Copy public key" works, and the page warns when your line can't be reached from outside.
-- Devices page: renaming a device keeps its other addresses in a fixed-address entry.
-- Devices page and Home: a device with a fixed address of its own is listed and counted, on a cable or on the Wi-Fi. Before, the Devices page missed those on a cable and Home missed both. An access point linked to the main box over Wi-Fi no longer shows a second time on the Devices page, as an unnamed device.
-- A new guest network's name has no "2.4G" in it, also when it's made with Quick Setup.
-- **Half-bridge: your router now gets an IPv6 prefix for its own network** (a /60 on a /56 line, a /62 on a /60 line). Before, only the router itself had an IPv6 address. On a line with a single /64 the router gets that one, and the box's own network has no IPv6. Boxes already in half-bridge mode change with the upgrade.
-- **Half-bridge: your router notices when the internet is down** and can switch to its own backup line. Before, it kept the public address for up to 10 minutes. A login that is back within 10 seconds doesn't disturb it.
-- Half-bridge: your router keeps IPv6 when the provider gives a new address. Before, it was gone until the next restart.
-- Half-bridge: when you pick another port for your router in Quick Setup, the old one is cleaned up. Before, it kept an address of the provider's network until a restart.
-- Half-bridge: your router is told the connection's real packet size (MTU), over IPv4 and IPv6, also when it doesn't ask for it. Before, many routers used 1500 on a 1492 line, which can make some sites hang.
-- **Half-bridge: the box stays reachable while the internet is down**, and leaving half-bridge brings the internet back without a reboot. The USB phone backup works for the box's own network and Wi-Fi there; your router has no internet until the main connection is back.
-- **The box now restarts the fibre link by itself when the internet doesn't come up after a reboot.** It sometimes missed that the fibre had registered.
-- Hotspot sharing block: turning it on also stops connections that are already open, it covers a guest network made later, and "Clear list" works on a mesh access point.
-- Fibre pages: two kinds of events and, in Advanced, the equalisation delay (EqD) show again, saved events survive a firmware update, and Advanced no longer blames your fibre for checksum errors it didn't cause.
-- Home: CPU use is right after 124 days without a restart.
-- The address in the SSH greeting opens.
 - Pi-hole: a block list picked while the lists were still loading is kept, the page updates by itself after a save, and Advanced > Pi-hole saves without a new password.
+- Network page: an address on the guest network or the VPN is refused, and local names follow when the home network moves.
+- Devices page: renaming a device keeps its other addresses in a fixed-address entry.
+- VPN page: "Copy public key" works.
 - Fibre provisioning map: a few values at the end of an entry showed the wrong number.
+- Fibre in Advanced: the equalisation delay (EqD) shows again, and checksum errors your fibre didn't cause are no longer blamed on it.
+- Home: CPU use is right after 124 days without a restart.
+- **2.4 GHz Wi-Fi on Auto really stays on channels 1, 6 and 11.** The 0.7.0 notes said so, but new boxes still used all 13.
+- **Updates keep your DNS choice and the Firewall page's flow offloading setting.** Every update set both back to the default.
+- **A box that was unplugged for months gets back online.** Its clock was too far behind for encrypted DNS, so it couldn't find a time server to correct it.
+- When the internet is down on a line without a login (automatic IP), the advice no longer sends you to check a username and password.
+- Speed test: without internet, or behind a provider's sign-in page, it says so right away instead of hanging.
+- A page left open during an update loads the new version by itself, instead of getting stuck on an error.
+- If the box doesn't answer while it checks a firmware file, the page says so. It used to call the file wrong.
+- Lists you opened stay open, and the fibre log no longer jumps back to the top every few seconds.
+- Messages about a problem stay on screen twice as long, and a new message replaces the old one instead of covering it.
+- **Logging in over SSH shows the right address for the web pages.** It said `http://192.168.1.1/24`, and kept the old address after you changed it.
+- Mesh: an access point you removed with "Forget" stays removed.
+- Hotspot sharing block: turning it on also stops connections that are already open, it covers a guest network made later, and "Clear list" works on a mesh access point too.
+- VPN: a new device gets the first free address, so adding devices keeps working after many were added and removed.
 - System page: the list of access points whose firmware update failed shows as a proper bulleted list.
+
+### Known issues
+- The automatic fibre restart, the power-loss message, the clock fix and a power cut during an update haven't been tried on a real box yet.
+- **The fibre changes haven't been tried on a live line yet:** registering at the start, restarting a stuck line, and half-bridge.
+- **The phone software (baresip 3.16.0) has published security holes** that are fixed only in version 4.14.0 and newer. This release doesn't have that version yet. It matters only if you use the phone.
+- **Going back to 0.7.0 isn't a good idea:** it has the security holes above. If you do, keep your settings and the phone has its own VLAN, calls to you can get lost. Clear the voice VLAN on the Phone page, save, and set it again.
 
 ## 0.7.0 (2026-12-20)
 

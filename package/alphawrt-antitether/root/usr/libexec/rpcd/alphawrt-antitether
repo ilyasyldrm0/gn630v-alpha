@@ -31,8 +31,7 @@ call)
 		$AT status
 		;;
 	clear)
-		nft flush set inet alphawrt_antitether sharers 2>/dev/null
-		nft flush set bridge alphawrt_antitether sharers 2>/dev/null	# access point mode
+		$AT clear
 		$AT status
 		;;
 	esac

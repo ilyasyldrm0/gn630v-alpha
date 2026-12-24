@@ -10,6 +10,7 @@ on:
     paths:
       - 'patches/**'
       - 'kernel-patches/**'
+      - 'base-kernel/**'
       - 'build.sh'
       - '.github/workflows/patches.yml'
   workflow_dispatch:
@@ -26,14 +27,24 @@ jobs:
 
       - name: Apply patches/ and kernel-patches/
         run: |
+          # the same steps as build.sh
           val() { sed -n "s/^$1=//p" build.sh; }
-          apply() {
-            git init -q "$1" && cd "$1"
-            git fetch -q --depth=1 "$2" "$3" && git checkout -q FETCH_HEAD
-            git -c user.name=AlphaWRT -c user.email=build@alphawrt.invalid am -q "$GITHUB_WORKSPACE/$4"/*.patch
-          }
-          (apply "$RUNNER_TEMP/openwrt" "$(val TREE)" "$(val BASE)" patches)
-          (apply "$RUNNER_TEMP/kernel" "$(val KTREE)" "$(val KBASE)" kernel-patches)
+          git config --global user.name AlphaWRT
+          git config --global user.email build@alphawrt.invalid
+          git init -q "$RUNNER_TEMP/openwrt" && cd "$RUNNER_TEMP/openwrt"
+          here=$GITHUB_WORKSPACE
+          for v in "TREE BASE" "OPENWRT MAIN"; do
+            set -- $v
+            git fetch -q --filter=blob:none "$(cd "$here" && val $1)" "$(cd "$here" && val $2)"
+          done
+          git checkout -q "$(cd "$here" && val BASE)"
+          git rebase -q -X theirs --onto "$(cd "$here" && val MAIN)" "$(cd "$here" && val BASE_MAIN)"
+          git am -q "$here"/patches/*.patch
+          git init -q "$RUNNER_TEMP/kernel" && cd "$RUNNER_TEMP/kernel"
+          git fetch -q --depth=1 "$(cd "$here" && val KTREE)" "$(cd "$here" && val KBASE)"
+          git checkout -q FETCH_HEAD
+          xz -dc "$here"/base-kernel/*.patch.xz | git am -q
+          git am -q "$here"/kernel-patches/*.patch
 
       - name: The board's scripts parse
         run: |

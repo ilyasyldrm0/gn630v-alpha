@@ -11,7 +11,7 @@
  */
 import { h, icon, badge, field, toggle, modal, toast, redraw, fmtTime, portName } from '../lib/ui.js';
 import { mbps } from '../lib/chart.js';
-import { call, maybe, uci, list, hintName, cabled } from '../lib/rpc.js';
+import { call, maybe, uci, list, hintName, cabled, ip4Ok, keptFor } from '../lib/rpc.js';
 import { save } from '../lib/apply.js';
 
 const BAND = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
@@ -115,7 +115,9 @@ export default {
 		/* the dhcp host only when it changed: each change restarts dnsmasq (issues/0022) */
 		if (name != (d.name || '') || fixed != !!host?.ip || (fixed && addr != host?.ip)) {
 			if (!name) return toast('warn', 'Use letters, digits or dashes.');
-			if (fixed && !/^(\d{1,3}\.){3}\d{1,3}$/.test(addr)) return toast('warn', 'Enter an address like 192.168.1.50.');
+			if (fixed && !ap && !ip4Ok(addr)) return toast('warn', 'Enter an address like 192.168.1.50.');
+			const other = fixed && !ap && keptFor(addr, d.mac);
+			if (other) return toast('warn', `${addr} is already kept for ${other.name || list(other.mac)[0] || 'another device'}.`);
 			const v = { name, ...(fixed ? { ip: addr } : {}) };
 			/* an entry made in Advanced can list more than this MAC: leave them */
 			ops.push(...(host ? [ [ 'set', 'dhcp', host['.name'], v ], !fixed && host.ip && [ 'unset', 'dhcp', host['.name'], 'ip' ] ].filter(Boolean)
