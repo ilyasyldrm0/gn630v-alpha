@@ -116,6 +116,10 @@ done
 new_box; uci delete dnsproxy.servers.upstream
 for s in quic://unfiltered.adguard-dns.com https://cloudflare-dns.com/dns-query; do uci add_list dnsproxy.servers.upstream=$s; done; uci commit
 update; is "AdGuard first, as before" "$(u dnsproxy.servers.upstream)" $G
+# once: picked again later, it is the user's
+uci delete dnsproxy.servers.upstream; uci add_list dnsproxy.servers.upstream=tls://1.1.1.1; uci commit
+update; is "an old server picked later" "$(u dnsproxy.servers.upstream)" tls://1.1.1.1
+uci delete dnsproxy.servers.upstream; uci commit; update; is "no server at all" "$(u dnsproxy.servers.upstream)" $G
 
 # IPv6 answers are filtered on a line without IPv6, once. After that it's the user's
 filter=dhcp.@dnsmasq[0].filter_aaaa
