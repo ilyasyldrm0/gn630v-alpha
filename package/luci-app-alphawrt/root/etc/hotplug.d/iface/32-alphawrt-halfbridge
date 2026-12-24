@@ -125,8 +125,10 @@ EOF
 }
 [ "$INTERFACE" = usbwan ] && { usb_nat; exit 0; }
 
-# parts of the ISP's prefix that are on another device by now
-network_get_prefixes6 prefixes wan6
+# parts of the ISP's prefix that are on another device by now. Not of an old
+# prefix that the ISP lets run out (preferred 0): 33-alphawrt-stale6 refuses that
+prefixes=
+eval "$(ifstatus wan6 2>/dev/null | jsonfilter -F "/ " -e 'prefixes=@["ipv6-prefix"][!(@.preferred = 0)]["address","mask"]' 2>/dev/null)"
 for p in $prefixes; do old6_drop "$p"; done
 [ "$INTERFACE" = wan6 ] && exit 0
 

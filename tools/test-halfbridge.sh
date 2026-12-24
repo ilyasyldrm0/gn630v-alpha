@@ -289,6 +289,11 @@ ipv6)
 	L=$(ask6 r0); ok "another MTU on the line: the router hears it ($L)" 'echo "$L" | grep -q " 1400 "'
 	uci delete dhcp.halfbridge.prefix_filter; uci set dhcp.halfbridge.leasetime=1h; uci commit; update
 	ok "an update keeps the user's own settings" '[ "$(uci get dhcp.halfbridge.leasetime)$(uci get dhcp.halfbridge.prefix_filter)" = 1h2000::/3 ]'
+	# the provider gives a new prefix and lets the old one run out. Its client is paused, or it would undo this
+	wait6 br-lan; kill -STOP $(pidof odhcp6c)
+	ubus call network.interface notify_proto '{"interface":"wan6","action":0,"link-up":true,"keep":true,"ip6prefix":["2001:db8:1200:100::/56,0,3000","2001:db8:1201:100::/56,3000,3000"]}'
+	wait_for 'six br-lan | grep -q 2001:db8:1201:' 10; sleep 2
+	ok "traffic from an old prefix of the provider is refused ($(refused))" 'refused | grep -q 2001:db8:1200: && ! refused | grep -q 2001:db8:1201:'
 	;;
 on)
 	# a box that runs in combo mode, with IPv6 up and a phone plugged in
