@@ -516,6 +516,22 @@ function pollFibre() {
 const lanPorts = (mode, port, iptv) => LAN_PORTS.filter(p => !(iptv && p == IPTV_PORT)
 	&& (mode == 'combo' || mode == 'ap' || mode == 'router' && wanSwitch.supported || p != port));
 
+/* Half-bridge, the provider's IPv6 prefix. odhcpd delegates from the port's own
+ * part of it, and never that part's first /64: with a /64 there the router gets
+ * no prefix for its networks. netifd gives out a part with a hint first, then
+ * the biggest one; one that doesn't fit gets the next smaller size that does.
+ *   /56: a /59 for the port (the router gets a /60 of it) and a /64 for the LAN
+ *   /60: a /61 and a /64; /62: a /63 and a /64
+ *   /64 (TIME): subnet 3 doesn't exist, and the port comes before the LAN
+ * No "local" (ULA) prefix on the port: the router would be given one of those
+ * too. Below, dhcpv6_pd_min_len 60: odhcpd stops at a /62 without it. And
+ * leasetime 10m, as for IPv4: a router that doesn't see the port restart (a
+ * switch in between) has no route for its prefix until it asks again, after half
+ * of that; 12 h is the default.
+ * 98_alphawrt_halfbridge6 has the same values. */
+const HB_PORT6 = { ip6assign: '59', ip6class: [ 'wan6', 'wan_6' ] };
+const HB_LAN6 = { ip6assign: '64', ip6hint: '3' };
+
 function networkOps() {
 	const ops = [], vlan = +d.vlan || 0, iptv = routed() && d.iptv && LAN_PORTS.includes(IPTV_PORT) && +d.iptv_vlan;
 	const devices = uci.sections('network', 'device'), has = s => !!uci.get('network', s);
@@ -577,6 +593,7 @@ function networkOps() {
 		if (changed && !ports.length) ops.push([ 'unset', 'network', lanBr['.name'], 'ports' ]);
 	}
 
+	const lan6 = uci.get('network', 'lan') || {};
 	const hbZone = uci.sections('firewall', 'zone').find(z => z.name == 'halfbridge'), wanZone = uci.sections('firewall', 'zone').find(z => z.name == 'wan');
 	const hbRules = [ ...uci.sections('firewall', 'forwarding').filter(f => f.src == 'halfbridge' && f.dest == 'wan'),
 		...uci.sections('firewall', 'rule').filter(r => r.src == 'wan' && r.dest == 'halfbridge') ];
@@ -588,6 +605,8 @@ function networkOps() {
 		for (const x of hbRules) ops.push([ 'remove', 'firewall', x['.name'] ]);
 		if (hbZone && wanZone) ops.push([ 'set', 'firewall', wanZone['.name'], { masq: '1' } ]);
 		if (String(uci.get('network', 'lan', 'ip6class')) == 'local') ops.push([ 'unset', 'network', 'lan', 'ip6class' ]);
+		if (has('halfbridge') && lan6.ip6assign == HB_LAN6.ip6assign && lan6.ip6hint == HB_LAN6.ip6hint)
+			ops.push([ 'set', 'network', 'lan', { ip6assign: '60' } ], [ 'unset', 'network', 'lan', 'ip6hint' ]);
 	}
 	/* bridge mode puts 192.168.100.1 on br-wan (gnmgmt): any other interface
 	 * with it (a second LAN-side management address) is off meanwhile */
@@ -642,11 +661,11 @@ function networkOps() {
 
 	/* half-bridge: the router's port. 32-alphawrt-halfbridge gives it the PPPoE
 	 * address over DHCP and SNATs the box's own traffic, so the wan zone's
-	 * masquerade is off. IPv6: a /64 on the port, and odhcpd delegates what is
-	 * left of the provider's prefix to the router (DHCPv6-PD). */
+	 * masquerade is off. IPv6: HB_PORT6 and HB_LAN6. */
 	if (d.mode == 'halfbridge') {
-		setOrAdd('network', 'halfbridge', 'interface', { proto: 'static', device: d.port, ip6assign: '64' });
-		setOrAdd('dhcp', 'halfbridge', 'dhcp', { interface: 'halfbridge', dhcpv4: 'disabled', dhcpv6: 'server', ra: 'server' });
+		setOrAdd('network', 'halfbridge', 'interface', { proto: 'static', device: d.port, ...HB_PORT6 });
+		if (lan6.ip6assign == '60' && !lan6.ip6hint) ops.push([ 'set', 'network', 'lan', HB_LAN6 ]);
+		setOrAdd('dhcp', 'halfbridge', 'dhcp', { interface: 'halfbridge', dhcpv4: 'disabled', dhcpv6: 'server', dhcpv6_pd_min_len: '60', leasetime: '10m', ra: 'server' });
 		const zv = { name: 'halfbridge', network: [ 'halfbridge' ], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' };
 		ops.push(hbZone ? [ 'set', 'firewall', hbZone['.name'], zv ] : [ 'add', 'firewall', 'zone', zv ]);
 		if (!hbRules.length) {
@@ -655,9 +674,7 @@ function networkOps() {
 			ops.push([ 'add', 'firewall', 'rule', { name: 'Allow-Halfbridge-Router', src: 'wan', dest: 'halfbridge', target: 'ACCEPT' } ]);
 		}
 		if (wanZone) ops.push([ 'set', 'firewall', wanZone['.name'], { masq: '0' } ]);
-		/* one port: nothing is on the LAN bridge, and an ISP /64 (TIME) would
-		 * go to it, not to the router. Limit: on boxes with more ports a /64
-		 * stays on the LAN; a /56 or bigger serves both. */
+		/* one port: nothing is on the LAN bridge */
 		if (LAN_PORTS.length == 1 && has('lan')) ops.push([ 'set', 'network', 'lan', { ip6class: [ 'local' ] } ]);
 	}
 	return ops;

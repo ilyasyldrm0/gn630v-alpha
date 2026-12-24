@@ -43,6 +43,11 @@ How this file is kept:
 - VPN page: "Copy public key" works, and the page warns when your line can't be reached from outside.
 - Devices page: renaming a device keeps its other addresses in a fixed-address entry.
 - A new guest network's name has no "2.4G" in it, also when it's made with Quick Setup.
+- **Half-bridge: your router now gets an IPv6 prefix for its own network** (a /60 on a /56 line, a /62 on a /60 line). Before, only the router itself had an IPv6 address. On a line with a single /64 the router gets that one, and the box's own network has no IPv6. Boxes already in half-bridge mode change with the upgrade.
+- **Half-bridge: your router notices when the internet is down** and can switch to its own backup line. Before, it kept the public address for up to 10 minutes. A login that is back within 10 seconds doesn't disturb it.
+- Half-bridge: your router keeps IPv6 when the provider gives a new address. Before, it was gone until the next restart.
+- Half-bridge: when you pick another port for your router in Quick Setup, the old one is cleaned up. Before, it kept an address of the provider's network until a restart.
+- Half-bridge: your router is told the connection's real packet size (MTU), over IPv4 and IPv6, also when it doesn't ask for it. Before, many routers used 1500 on a 1492 line, which can make some sites hang.
 - **Half-bridge: the box stays reachable while the internet is down**, and leaving half-bridge brings the internet back without a reboot. The USB phone backup works for the box's own network and Wi-Fi there; your router has no internet until the main connection is back.
 - **The box now restarts the fibre link by itself when the internet doesn't come up after a reboot.** It sometimes missed that the fibre had registered.
 - Hotspot sharing block: turning it on also stops connections that are already open, it covers a guest network made later, and "Clear list" works on a mesh access point.
