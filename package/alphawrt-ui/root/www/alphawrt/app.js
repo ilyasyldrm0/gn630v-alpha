@@ -158,7 +158,9 @@ function askAgain() {
 			asking = null;
 			if (location.hash != at) show();
 		})));
+	/* it stays until the login: a browser lets a page refuse the first Esc (or Back on a phone), not the second */
 	asking.addEventListener('cancel', e => e.preventDefault());
+	asking.addEventListener('close', e => e.target.isConnected && e.target.showModal());
 	document.body.append(asking);
 	asking.showModal();
 }
